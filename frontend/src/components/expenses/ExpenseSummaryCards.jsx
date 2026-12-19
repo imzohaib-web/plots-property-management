@@ -1,90 +1,102 @@
 import React from 'react';
-import {
-  CalendarDays,
-  ClipboardList,
-  PieChart,
-  Receipt,
-} from 'lucide-react';
 import { formatNumber, formatPKR, formatPKRCompact } from '../../utils/formatters';
 import { SectionError } from '../common/SectionError';
+import { getActivePeriodLabel } from './PeriodControl';
 
-function KpiSkeleton() {
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {Array.from({ length: 4 }).map((_, index) => (
-        <div
-          key={index}
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-card"
-        >
-          <div className="flex items-center justify-between">
-            <div className="h-3.5 w-24 animate-pulse rounded bg-slate-200" />
-            <div className="h-8 w-8 animate-pulse rounded-lg bg-slate-100" />
-          </div>
-          <div className="mt-4 h-7 w-28 animate-pulse rounded bg-slate-200" />
-          <div className="mt-2 h-3 w-36 animate-pulse rounded bg-slate-100" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  subtext,
-  icon: Icon,
-  iconTone = 'slate',
-  valueTitle,
-}) {
-  const toneClasses = {
-    indigo: 'bg-indigo-50 text-indigo-600',
-    emerald: 'bg-emerald-50 text-emerald-600',
-    amber: 'bg-amber-50 text-amber-600',
-    rose: 'bg-rose-50 text-rose-600',
-    slate: 'bg-slate-100 text-slate-600',
+function splitCompactPKR(amount) {
+  const formatted = formatPKRCompact(amount);
+  const match = formatted.match(/^(-?PKR)\s+([^\s]+)(?:\s+(Cr|Lakh))?$/);
+  if (!match) {
+    return { prefix: '', value: formatted, unit: '' };
+  }
+  return {
+    prefix: match[1],
+    value: match[2],
+    unit: match[3] || '',
   };
+}
 
+function SummarySkeleton() {
   return (
-    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-card">
-      <div className="flex items-center justify-between gap-3">
-        <p className="truncate text-xs font-medium text-slate-500">{label}</p>
-        <div
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-            toneClasses[iconTone] || toneClasses.slate
-          }`}
-        >
-          <Icon className="h-4 w-4" aria-hidden="true" />
-        </div>
+    <div className="space-y-4" aria-busy="true" aria-label="Loading expense summary">
+      <div className="rounded-[var(--pd-radius-xl)] border border-[var(--pd-border)] bg-[var(--pd-bg-surface)] p-6">
+        <div className="h-3 w-36 animate-pulse motion-reduce:animate-none rounded bg-[var(--pd-bg-subtle)]" />
+        <div className="mt-3 h-11 w-48 animate-pulse motion-reduce:animate-none rounded bg-[var(--pd-bg-subtle)]" />
       </div>
-
-      <p
-        className="mt-3 truncate text-2xl font-semibold tracking-tight text-slate-900 tabular-nums"
-        title={valueTitle}
-      >
-        {value}
-      </p>
-
-      {subtext && (
-        <p
-          className="mt-1.5 truncate text-xs text-slate-500 tabular-nums"
-          title={typeof subtext === 'string' ? subtext : undefined}
-        >
-          {subtext}
-        </p>
-      )}
+      <div className="grid grid-cols-1 divide-y divide-[var(--pd-border)] border-y border-[var(--pd-border)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {Array.from({ length: 3 }).map((_, idx) => (
+          <div key={idx} className="space-y-2 py-3.5 sm:px-5 sm:first:pl-0">
+            <div className="h-3 w-24 animate-pulse motion-reduce:animate-none rounded bg-[var(--pd-bg-subtle)]" />
+            <div className="h-6 w-20 animate-pulse motion-reduce:animate-none rounded bg-[var(--pd-bg-subtle)]" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-/**
- * Summary KPI cards backed by GET /api/expenses/summary.
- */
-export function ExpenseSummaryCards({ summary, loading, error, onRetry }) {
-  if (loading && !summary) {
-    return <KpiSkeleton />;
+function computePreviousMonthDelta(summary, startDate, endDate) {
+  const byMonth = summary?.byMonth || [];
+  if (byMonth.length === 0) return { label: '—', tooltip: 'No prior period data' };
+
+  // When viewing This month or All time, compare latest month vs preceding month
+  const now = new Date();
+  const currentYear = now.getUTCFullYear();
+  const currentMonth = now.getUTCMonth() + 1;
+  const prevMonthDate = new Date(Date.UTC(currentYear, currentMonth - 2, 1));
+  const prevYear = prevMonthDate.getUTCFullYear();
+  const prevMonth = prevMonthDate.getUTCMonth() + 1;
+
+  const currEntry = byMonth.find(
+    (m) => m.year === currentYear && m.month === currentMonth
+  );
+  const prevEntry = byMonth.find(
+    (m) => m.year === prevYear && m.month === prevMonth
+  );
+
+  if (!startDate && !endDate) {
+    if (!prevEntry || prevEntry.totalAmount <= 0) {
+      return { label: '—', tooltip: 'No previous month spending to compare' };
+    }
+    const currVal = currEntry?.totalAmount ?? 0;
+    const pct = Math.round(((currVal - prevEntry.totalAmount) / prevEntry.totalAmount) * 100);
+    const sign = pct > 0 ? '+' : '';
+    return {
+      label: `${sign}${pct}%`,
+      tooltip: `This month (${formatPKR(currVal)}) vs last month (${formatPKR(prevEntry.totalAmount)})`,
+    };
   }
 
-  if (!summary) {
+  if (prevEntry && prevEntry.totalAmount > 0 && currEntry) {
+    const pct = Math.round(
+      ((currEntry.totalAmount - prevEntry.totalAmount) / prevEntry.totalAmount) * 100
+    );
+    const sign = pct > 0 ? '+' : '';
+    return {
+      label: `${sign}${pct}%`,
+      tooltip: `vs previous month (${formatPKR(prevEntry.totalAmount)})`,
+    };
+  }
+
+  return { label: '—', tooltip: 'No previous period baseline available' };
+}
+
+export function ExpenseSummaryCards({
+  analytics,
+  summary,
+  startDate = '',
+  endDate = '',
+  loading,
+  error,
+  onRetry,
+}) {
+  const activeData = analytics || summary;
+
+  if (loading && !activeData) {
+    return <SummarySkeleton />;
+  }
+
+  if (!activeData) {
     return (
       <SectionError
         title="Could not load expense summary"
@@ -94,91 +106,89 @@ export function ExpenseSummaryCards({ summary, loading, error, onRetry }) {
     );
   }
 
-  const totalExpenses = summary.totalExpenses ?? 0;
-  const totalCount = summary.totalCount ?? 0;
-
-  const now = new Date();
-  const currentYear = now.getUTCFullYear();
-  const currentMonth = now.getUTCMonth() + 1;
-  const currentMonthEntry = (summary.byMonth || []).find(
-    (entry) => entry.year === currentYear && entry.month === currentMonth
-  );
-  const currentMonthExpenses = currentMonthEntry?.totalAmount ?? 0;
-  const currentMonthLabel = new Intl.DateTimeFormat('en-US', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(currentYear, currentMonth - 1, 1)));
-
-  const topCategory = (summary.byCategory || [])[0] || null;
+  const totalExpenses = activeData.totalExpenses ?? 0;
+  const totalCount = activeData.totalCount ?? 0;
+  const topCategory = (activeData.byCategory || [])[0] || null;
+  const periodLabel = getActivePeriodLabel(startDate, endDate);
+  const heroParts = splitCompactPKR(totalExpenses);
+  const delta = computePreviousMonthDelta(summary, startDate, endDate);
 
   return (
-    <div className="space-y-3">
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50/70 px-3.5 py-2.5 text-xs text-rose-700 sm:flex-row sm:items-center"
-        >
-          <span>
-            <span className="font-medium">Could not refresh expense summary:</span>{' '}
-            {error}
+    <div className="space-y-4">
+      {/* Hero Figure */}
+      <section
+        aria-label="Spent this period"
+        className="rounded-[var(--pd-radius-xl)] border border-[var(--pd-border)] bg-[var(--pd-bg-surface)] p-6"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-xs font-medium uppercase tracking-[0.08em] text-[var(--pd-text-muted)]">
+            Spent this period
+          </p>
+          <span className="text-xs font-medium text-[var(--pd-text-secondary)]">
+            {periodLabel}
           </span>
-          {onRetry && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="self-start rounded-md border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-medium text-rose-700 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-1 sm:self-auto"
-            >
-              Retry
-            </button>
+        </div>
+
+        <div
+          className="mt-2 flex items-baseline gap-2"
+          title={`Exact: ${formatPKR(totalExpenses)}`}
+        >
+          {heroParts.prefix && (
+            <span className="text-lg font-medium tracking-tight text-[var(--pd-text-muted)] sm:text-xl">
+              {heroParts.prefix}
+            </span>
+          )}
+          <span className="font-display text-4xl font-semibold tracking-tight text-[var(--pd-text-primary)] sm:text-5xl tabular-nums">
+            {heroParts.value}
+          </span>
+          {heroParts.unit && (
+            <span className="text-xl font-medium tracking-tight text-[var(--pd-text-muted)] sm:text-2xl">
+              {heroParts.unit}
+            </span>
           )}
         </div>
-      )}
+      </section>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Total Expenses"
-          value={formatPKRCompact(totalExpenses)}
-          valueTitle={formatPKR(totalExpenses)}
-          subtext={`Exact: ${formatPKR(totalExpenses)}`}
-          icon={Receipt}
-          iconTone="indigo"
-        />
-        <StatCard
-          label="Number of Expense Records"
-          value={formatNumber(totalCount)}
-          valueTitle={`${formatNumber(totalCount)} ${
-            totalCount === 1 ? 'record' : 'records'
-          }`}
-          subtext={`${formatNumber(totalCount)} ${
-            totalCount === 1 ? 'expense entry recorded' : 'expense entries recorded'
-          }`}
-          icon={ClipboardList}
-          iconTone="slate"
-        />
-        <StatCard
-          label="Current Month Expenses"
-          value={formatPKRCompact(currentMonthExpenses)}
-          valueTitle={formatPKR(currentMonthExpenses)}
-          subtext={`${currentMonthLabel} · Exact: ${formatPKR(currentMonthExpenses)}`}
-          icon={CalendarDays}
-          iconTone="rose"
-        />
-        <StatCard
-          label="Highest Expense Category"
-          value={topCategory ? topCategory.category : 'No data'}
-          valueTitle={topCategory ? topCategory.category : 'No category spending yet'}
-          subtext={
-            topCategory
-              ? `${formatPKR(topCategory.totalAmount)} · ${formatNumber(
-                  topCategory.count
-                )} ${topCategory.count === 1 ? 'entry' : 'entries'}`
-              : 'Record an expense to see the top category'
-          }
-          icon={PieChart}
-          iconTone="amber"
-        />
-      </div>
+      {/* Quiet Row of 3 Hairline-Separated Stats */}
+      <section
+        aria-label="Period summary details"
+        className="grid grid-cols-1 divide-y divide-[var(--pd-border)] border-y border-[var(--pd-border)] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+      >
+        <div className="py-3.5 sm:px-5 sm:py-3 sm:first:pl-0">
+          <p className="text-xs font-medium text-[var(--pd-text-muted)]">Records</p>
+          <p className="font-display mt-1 text-2xl font-semibold tracking-tight text-[var(--pd-text-primary)] tabular-nums">
+            {formatNumber(totalCount)}
+          </p>
+        </div>
+
+        <div className="py-3.5 sm:px-5 sm:py-3">
+          <p className="text-xs font-medium text-[var(--pd-text-muted)]">
+            vs previous period
+          </p>
+          <p
+            className="font-display mt-1 text-2xl font-semibold tracking-tight text-[var(--pd-text-primary)] tabular-nums"
+            title={delta.tooltip}
+          >
+            {delta.label}
+          </p>
+        </div>
+
+        <div className="py-3.5 sm:px-5 sm:py-3 sm:last:pr-0">
+          <p className="text-xs font-medium text-[var(--pd-text-muted)]">
+            Top category
+          </p>
+          <p
+            className="font-display mt-1 truncate text-2xl font-semibold tracking-tight text-[var(--pd-text-primary)] tabular-nums"
+            title={
+              topCategory
+                ? `${topCategory.category}: ${formatPKR(topCategory.totalAmount)}`
+                : 'No expenses recorded'
+            }
+          >
+            {topCategory ? topCategory.category : '—'}
+          </p>
+        </div>
+      </section>
     </div>
   );
 }

@@ -1,25 +1,32 @@
 import React from 'react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { PieChart as PieChartIcon } from 'lucide-react';
-import { Card } from '../common/Card';
+import { DashboardPanel } from './DashboardPanel';
 import { EmptyState } from '../common/EmptyState';
 import { SectionError } from '../common/SectionError';
 import { formatNumber } from '../../utils/formatters';
 
-const STATUS_COLORS = {
-  Available: '#059669',
-  Reserved: '#D97706',
-  Sold: '#4F46E5',
-  Unavailable: '#94A3B8',
+const STATUS_TOKENS = {
+  Available: 'var(--pd-status-available)',
+  Reserved: 'var(--pd-status-reserved)',
+  Sold: 'var(--pd-status-sold)',
+  Unavailable: 'var(--pd-status-unavailable)',
 };
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 function CustomTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const item = payload[0];
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
-      <p className="font-semibold text-slate-900">{item.name}</p>
-      <p className="mt-0.5 text-slate-600 tabular-nums">
+    <div className="rounded-[var(--pd-radius-lg)] border border-[var(--pd-border)] bg-[var(--pd-bg-surface)] px-3 py-2 text-xs shadow-[var(--pd-shadow-subtle)]">
+      <p className="font-semibold text-[var(--pd-text-primary)]">{item.name}</p>
+      <p className="mt-0.5 text-[var(--pd-text-secondary)] tabular-nums">
         {formatNumber(item.value)} plots
       </p>
     </div>
@@ -28,15 +35,20 @@ function CustomTooltip({ active, payload }) {
 
 export function PlotStatusChart({ data = [], loading, error, onRetry }) {
   const total = data.reduce((sum, item) => sum + (item.count || 0), 0);
+  const reduceMotion = prefersReducedMotion();
 
   return (
-    <Card
+    <DashboardPanel
       title="Plot Status Distribution"
       subtitle="Inventory breakdown by current status"
     >
       {loading && data.length === 0 ? (
-        <div className="flex h-64 items-center justify-center">
-          <div className="h-40 w-40 animate-pulse rounded-full border-[18px] border-slate-100" />
+        <div
+          className="flex h-64 items-center justify-center"
+          aria-busy="true"
+          aria-label="Loading plot status chart"
+        >
+          <div className="h-40 w-40 animate-pulse motion-reduce:animate-none rounded-full border-[18px] border-[var(--pd-bg-subtle)]" />
         </div>
       ) : error && data.length === 0 ? (
         <SectionError
@@ -53,8 +65,12 @@ export function PlotStatusChart({ data = [], loading, error, onRetry }) {
           className="h-64"
         />
       ) : (
-        <div className="flex flex-col items-center gap-6 sm:flex-row">
-          <div className="relative h-56 w-full sm:w-56 shrink-0">
+        <figure className="flex flex-col items-center gap-6 sm:flex-row">
+          <div
+            className="relative h-56 w-full shrink-0 sm:w-52"
+            role="img"
+            aria-label={`Plot status donut chart showing ${formatNumber(total)} total plots`}
+          >
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -67,11 +83,15 @@ export function PlotStatusChart({ data = [], loading, error, onRetry }) {
                   outerRadius={84}
                   paddingAngle={2}
                   strokeWidth={0}
+                  isAnimationActive={!reduceMotion}
                 >
                   {data.map((entry) => (
                     <Cell
                       key={entry.status}
-                      fill={STATUS_COLORS[entry.status] || '#64748B'}
+                      fill={
+                        STATUS_TOKENS[entry.status] ||
+                        'var(--pd-status-unavailable)'
+                      }
                     />
                   ))}
                 </Pie>
@@ -80,48 +100,52 @@ export function PlotStatusChart({ data = [], loading, error, onRetry }) {
             </ResponsiveContainer>
 
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-2xl font-semibold text-slate-900 tabular-nums">
+              <span className="font-display text-2xl font-semibold text-[var(--pd-text-primary)] tabular-nums">
                 {formatNumber(total)}
               </span>
-              <span className="text-[11px] font-medium text-slate-500">
+              <span className="text-[11px] font-medium text-[var(--pd-text-muted)]">
                 Total Plots
               </span>
             </div>
           </div>
 
-          <div className="w-full flex-1 space-y-2.5">
+          <figcaption className="w-full flex-1 divide-y divide-[var(--pd-border)] border-y border-[var(--pd-border)]">
             {data.map((entry) => {
-              const pct = total > 0 ? Math.round((entry.count / total) * 100) : 0;
+              const pct =
+                total > 0 ? Math.round((entry.count / total) * 100) : 0;
               return (
                 <div
                   key={entry.status}
-                  className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 text-xs"
+                  className="flex items-center justify-between py-2.5 text-xs"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <span
-                      className="h-2.5 w-2.5 rounded-full"
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{
-                        backgroundColor: STATUS_COLORS[entry.status] || '#64748B',
+                        backgroundColor:
+                          STATUS_TOKENS[entry.status] ||
+                          'var(--pd-status-unavailable)',
                       }}
+                      aria-hidden="true"
                     />
-                    <span className="font-medium text-slate-700">
+                    <span className="font-medium text-[var(--pd-text-secondary)]">
                       {entry.status}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 tabular-nums">
-                    <span className="font-semibold text-slate-900">
+                  <div className="flex items-center gap-3 tabular-nums">
+                    <span className="font-semibold text-[var(--pd-text-primary)]">
                       {formatNumber(entry.count)}
                     </span>
-                    <span className="w-9 text-right text-slate-400">
+                    <span className="w-9 text-right text-[var(--pd-text-muted)]">
                       {pct}%
                     </span>
                   </div>
                 </div>
               );
             })}
-          </div>
-        </div>
+          </figcaption>
+        </figure>
       )}
-    </Card>
+    </DashboardPanel>
   );
 }

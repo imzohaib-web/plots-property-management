@@ -1,17 +1,32 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from '../../constants/expenseOptions';
 import { toExpenseDateInput } from '../../utils/expenseFormatters';
+import {
+  DatePickerField,
+  MoneyInput,
+  StyledCombobox,
+  fieldInputClass,
+  fieldLabelClass,
+  getTodayISO,
+  invalidFieldClass,
+} from '../common/FormControls';
 
-export const expenseLabelClass = 'mb-1.5 block text-[11px] font-medium text-slate-600';
-export const expenseInputClass =
-  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 shadow-sm transition placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500';
+const TOP_EXPENSE_CATEGORIES = [
+  'Office Rent',
+  'Electricity',
+  'Staff Salaries',
+  'Maintenance',
+  'Stationery',
+  'Internet',
+];
 
-export function createEmptyExpenseForm() {
+export function createEmptyExpenseForm(overrides = {}) {
   return {
     title: '',
-    category: '',
+    category: overrides.category || '',
     amount: '',
-    date: '',
+    date: overrides.date || getTodayISO(),
     paymentMethod: '',
     paidTo: '',
     description: '',
@@ -22,11 +37,13 @@ export function createEmptyExpenseForm() {
 
 /**
  * Converts an existing expense API record into a fully prepopulated form.
- *
- * @param {object|null|undefined} expense
- * @returns {object}
  */
 export function expenseToForm(expense) {
+  const desc = String(expense?.description ?? '').trim();
+  const note = String(expense?.notes ?? '').trim();
+  const mergedNotes =
+    desc && note && desc !== note ? `${desc}\n\n${note}` : note || desc;
+
   return {
     title: expense?.title || '',
     category: expense?.category || '',
@@ -37,17 +54,14 @@ export function expenseToForm(expense) {
     date: toExpenseDateInput(expense?.date),
     paymentMethod: expense?.paymentMethod || '',
     paidTo: expense?.paidTo || '',
-    description: expense?.description || '',
+    description: desc,
     receipt: expense?.receipt || '',
-    notes: expense?.notes || '',
+    notes: mergedNotes,
   };
 }
 
 /**
  * Client-side validation matching backend expense requirements.
- *
- * @param {object} form
- * @returns {Record<string, string>}
  */
 export function validateExpenseForm(form) {
   const errors = {};
@@ -87,12 +101,11 @@ export function validateExpenseForm(form) {
 }
 
 /**
- * Builds the POST/PUT payload from form state, trimming optional strings.
- *
- * @param {object} form
- * @returns {object}
+ * Builds the POST/PUT payload from form state, mapping merged UI notes to
+ * both `notes` and `description` when needed.
  */
 export function buildExpensePayload(form) {
+  const trimmedNotes = String(form.notes ?? '').trim();
   return {
     title: String(form.title ?? '').trim(),
     category: form.category,
@@ -100,28 +113,24 @@ export function buildExpensePayload(form) {
     date: form.date,
     paymentMethod: form.paymentMethod ? form.paymentMethod : null,
     paidTo: String(form.paidTo ?? '').trim(),
-    description: String(form.description ?? '').trim(),
+    description: trimmedNotes,
     receipt: String(form.receipt ?? '').trim(),
-    notes: String(form.notes ?? '').trim(),
+    notes: trimmedNotes,
   };
 }
 
 function FieldError({ id, message }) {
   if (!message) return null;
   return (
-    <p id={id} className="mt-1 text-[11px] text-rose-600">
+    <p id={id} className="mt-1 text-[11px] font-medium text-[var(--pd-negative)]">
       {message}
     </p>
   );
 }
 
-function invalidClass(hasError) {
-  return hasError ? 'border-rose-300 focus:ring-rose-500/20' : '';
-}
-
 function RequiredMark() {
   return (
-    <span className="text-rose-600" aria-hidden="true">
+    <span className="text-[var(--pd-negative)]" aria-hidden="true">
       {' '}
       *
     </span>
@@ -129,199 +138,252 @@ function RequiredMark() {
 }
 
 /**
- * Shared expense form fields used by the Add Expense and Edit Expense modals.
- * Field ids are prefixed so labels remain unique per modal instance.
+ * Shared expense form fields used by Add Expense and Edit Expense modals.
  */
 export function ExpenseFormFields({
   idPrefix = 'add',
   form,
   fieldErrors = {},
   onFieldChange,
+  onFieldBlur,
   disabled = false,
   autofocus = true,
 }) {
+  const [moreOpen, setMoreOpen] = useState(
+    Boolean(form.paidTo?.trim() || form.receipt?.trim() || form.notes?.trim())
+  );
+
   const fieldId = (name) => `${idPrefix}-${name}`;
   const errorId = (name) => `${idPrefix}-${name}-error`;
   const describedBy = (name) => (fieldErrors[name] ? errorId(name) : undefined);
 
-  const inputProps = (name) => ({
-    id: fieldId(name),
-    disabled,
-    'aria-invalid': Boolean(fieldErrors[name]),
-    'aria-describedby': describedBy(name),
-    className: `${expenseInputClass} ${invalidClass(fieldErrors[name])}`,
-  });
+  const moreCategoryOptions = useMemo(
+    () =>
+      EXPENSE_CATEGORIES.filter((c) => !TOP_EXPENSE_CATEGORIES.includes(c)).map(
+        (c) => ({ value: c, label: c })
+      ),
+    []
+  );
+
+  const isMoreCategorySelected =
+    Boolean(form.category) && !TOP_EXPENSE_CATEGORIES.includes(form.category);
 
   return (
     <div className="space-y-5">
-      <section>
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-          Expense Details
-        </h3>
-        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label htmlFor={fieldId('title')} className={expenseLabelClass}>
-              Title
-              <RequiredMark />
-            </label>
-            <input
-              {...inputProps('title')}
-              data-autofocus={autofocus ? true : undefined}
-              type="text"
-              value={form.title}
-              onChange={(event) => onFieldChange('title', event.target.value)}
-              placeholder="e.g. December office rent"
-              autoComplete="off"
-            />
-            <FieldError id={errorId('title')} message={fieldErrors.title} />
-          </div>
+      {/* 1. Hero Amount */}
+      <div>
+        <label htmlFor={fieldId('amount')} className={fieldLabelClass}>
+          Amount (PKR)
+          <RequiredMark />
+        </label>
+        <MoneyInput
+          id={fieldId('amount')}
+          variant="hero"
+          allowDecimal
+          autofocus={autofocus}
+          disabled={disabled}
+          value={form.amount}
+          onChange={(val) => onFieldChange('amount', val)}
+          onBlur={() => onFieldBlur?.('amount')}
+          placeholder="0"
+          hasError={Boolean(fieldErrors.amount)}
+          ariaDescribedBy={describedBy('amount')}
+        />
+        <FieldError id={errorId('amount')} message={fieldErrors.amount} />
+      </div>
 
-          <div>
-            <label htmlFor={fieldId('category')} className={expenseLabelClass}>
-              Category
-              <RequiredMark />
-            </label>
-            <select
-              {...inputProps('category')}
-              value={form.category}
-              onChange={(event) => onFieldChange('category', event.target.value)}
-            >
-              <option value="">Select category</option>
-              {EXPENSE_CATEGORIES.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
-            </select>
-            <FieldError id={errorId('category')} message={fieldErrors.category} />
-          </div>
+      {/* 2. Title */}
+      <div>
+        <label htmlFor={fieldId('title')} className={fieldLabelClass}>
+          Title
+          <RequiredMark />
+        </label>
+        <input
+          id={fieldId('title')}
+          type="text"
+          disabled={disabled}
+          value={form.title}
+          onChange={(event) => onFieldChange('title', event.target.value)}
+          onBlur={() => onFieldBlur?.('title')}
+          placeholder="e.g. December office rent"
+          autoComplete="off"
+          aria-invalid={Boolean(fieldErrors.title)}
+          aria-describedby={describedBy('title')}
+          className={`${fieldInputClass} ${
+            fieldErrors.title ? invalidFieldClass : ''
+          }`}
+        />
+        <FieldError id={errorId('title')} message={fieldErrors.title} />
+      </div>
 
-          <div>
-            <label htmlFor={fieldId('amount')} className={expenseLabelClass}>
-              Amount (PKR)
-              <RequiredMark />
-            </label>
-            <input
-              {...inputProps('amount')}
-              type="number"
-              min="0.01"
-              step="0.01"
-              inputMode="decimal"
-              value={form.amount}
-              onChange={(event) => onFieldChange('amount', event.target.value)}
-              placeholder="e.g. 85000"
-            />
-            <FieldError id={errorId('amount')} message={fieldErrors.amount} />
-          </div>
+      {/* 3. Category Chips + "More" Combobox */}
+      <div>
+        <label htmlFor={fieldId('category-more')} className={fieldLabelClass}>
+          Category
+          <RequiredMark />
+        </label>
+        <div
+          role="group"
+          aria-label="Expense categories"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {TOP_EXPENSE_CATEGORIES.map((category) => {
+            const active = form.category === category;
+            return (
+              <button
+                key={category}
+                type="button"
+                disabled={disabled}
+                onClick={() => onFieldChange('category', category)}
+                aria-pressed={active}
+                className={`rounded-[var(--pd-radius-lg)] border px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-focus-ring)] ${
+                  active
+                    ? 'border-[var(--pd-accent-primary)] bg-[var(--pd-accent-primary)] text-[var(--pd-text-on-hero)]'
+                    : 'border-[var(--pd-border)] bg-[var(--pd-bg-surface)] text-[var(--pd-text-secondary)] hover:bg-[var(--pd-bg-subtle)]'
+                }`}
+              >
+                {category}
+              </button>
+            );
+          })}
 
-          <div>
-            <label htmlFor={fieldId('date')} className={expenseLabelClass}>
-              Date
-              <RequiredMark />
-            </label>
-            <input
-              {...inputProps('date')}
-              type="date"
-              value={form.date}
-              onChange={(event) => onFieldChange('date', event.target.value)}
-            />
-            <FieldError id={errorId('date')} message={fieldErrors.date} />
-          </div>
-
-          <div>
-            <label htmlFor={fieldId('payment-method')} className={expenseLabelClass}>
-              Payment Method
-            </label>
-            <select
-              id={fieldId('payment-method')}
+          <div className="w-40">
+            <StyledCombobox
+              id={fieldId('category-more')}
+              value={isMoreCategorySelected ? form.category : ''}
+              onChange={(val) => onFieldChange('category', val)}
+              options={moreCategoryOptions}
+              placeholder="More categories..."
               disabled={disabled}
-              value={form.paymentMethod}
-              onChange={(event) => onFieldChange('paymentMethod', event.target.value)}
-              aria-invalid={Boolean(fieldErrors.paymentMethod)}
-              aria-describedby={describedBy('paymentMethod')}
-              className={`${expenseInputClass} ${invalidClass(fieldErrors.paymentMethod)}`}
-            >
-              <option value="">Not specified</option>
-              {PAYMENT_METHODS.map((method) => (
-                <option key={method} value={method}>
-                  {method}
-                </option>
-              ))}
-            </select>
-            <FieldError
-              id={errorId('paymentMethod')}
-              message={fieldErrors.paymentMethod}
+              hasError={Boolean(fieldErrors.category)}
+              ariaDescribedBy={describedBy('category')}
             />
-          </div>
-
-          <div className="sm:col-span-2">
-            <label htmlFor={fieldId('paid-to')} className={expenseLabelClass}>
-              Paid To
-            </label>
-            <input
-              {...inputProps('paidTo')}
-              id={fieldId('paid-to')}
-              type="text"
-              value={form.paidTo}
-              onChange={(event) => onFieldChange('paidTo', event.target.value)}
-              placeholder="e.g. Landlord or utility provider"
-              autoComplete="off"
-            />
-            <FieldError id={errorId('paidTo')} message={fieldErrors.paidTo} />
-          </div>
-
-          <div className="sm:col-span-2">
-            <label htmlFor={fieldId('description')} className={expenseLabelClass}>
-              Description
-            </label>
-            <textarea
-              {...inputProps('description')}
-              rows={3}
-              value={form.description}
-              onChange={(event) => onFieldChange('description', event.target.value)}
-              placeholder="Optional details about this expense"
-              className={`${expenseInputClass} resize-y ${invalidClass(
-                fieldErrors.description
-              )}`}
-            />
-            <FieldError
-              id={errorId('description')}
-              message={fieldErrors.description}
-            />
-          </div>
-
-          <div>
-            <label htmlFor={fieldId('receipt')} className={expenseLabelClass}>
-              Receipt / Reference Number
-            </label>
-            <input
-              {...inputProps('receipt')}
-              type="text"
-              value={form.receipt}
-              onChange={(event) => onFieldChange('receipt', event.target.value)}
-              placeholder="e.g. INV-2026-001"
-              autoComplete="off"
-            />
-            <FieldError id={errorId('receipt')} message={fieldErrors.receipt} />
-          </div>
-
-          <div className="sm:col-span-2">
-            <label htmlFor={fieldId('notes')} className={expenseLabelClass}>
-              Notes
-            </label>
-            <textarea
-              {...inputProps('notes')}
-              rows={3}
-              value={form.notes}
-              onChange={(event) => onFieldChange('notes', event.target.value)}
-              placeholder="Optional internal notes"
-              className={`${expenseInputClass} resize-y ${invalidClass(
-                fieldErrors.notes
-              )}`}
-            />
-            <FieldError id={errorId('notes')} message={fieldErrors.notes} />
           </div>
         </div>
+        <FieldError id={errorId('category')} message={fieldErrors.category} />
+      </div>
+
+      {/* 4. Date + Payment Method Segmented Control */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+        <div className="sm:col-span-5">
+          <label htmlFor={fieldId('date')} className={fieldLabelClass}>
+            Date
+            <RequiredMark />
+          </label>
+          <DatePickerField
+            id={fieldId('date')}
+            value={form.date}
+            onChange={(val) => onFieldChange('date', val)}
+            disabled={disabled}
+            clearable={false}
+            hasError={Boolean(fieldErrors.date)}
+            ariaDescribedBy={describedBy('date')}
+          />
+          <FieldError id={errorId('date')} message={fieldErrors.date} />
+        </div>
+
+        <div className="sm:col-span-7">
+          <span className={fieldLabelClass}>Payment method</span>
+          <div
+            role="group"
+            aria-label="Payment method"
+            className="inline-flex w-full flex-wrap items-center rounded-[var(--pd-radius-lg)] border border-[var(--pd-border)] bg-[var(--pd-bg-canvas)] p-0.5"
+          >
+            {PAYMENT_METHODS.map((method) => {
+              const active = form.paymentMethod === method;
+              return (
+                <button
+                  key={method}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() =>
+                    onFieldChange('paymentMethod', active ? '' : method)
+                  }
+                  aria-pressed={active}
+                  className={`flex-1 rounded-[var(--pd-radius-md)] px-2 py-1.5 text-center text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-focus-ring)] ${
+                    active
+                      ? 'bg-[var(--pd-bg-surface)] text-[var(--pd-accent-primary)] shadow-[var(--pd-shadow-subtle)]'
+                      : 'text-[var(--pd-text-secondary)] hover:text-[var(--pd-text-primary)]'
+                  }`}
+                >
+                  {method}
+                </button>
+              );
+            })}
+          </div>
+          <FieldError
+            id={errorId('paymentMethod')}
+            message={fieldErrors.paymentMethod}
+          />
+        </div>
+      </div>
+
+      {/* 5. Collapsed More Details */}
+      <section className="border-t border-[var(--pd-border)] pt-4">
+        <button
+          type="button"
+          onClick={() => setMoreOpen((v) => !v)}
+          aria-expanded={moreOpen}
+          className="inline-flex items-center gap-1.5 rounded-[var(--pd-radius-sm)] text-xs font-medium text-[var(--pd-text-secondary)] hover:text-[var(--pd-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-focus-ring)]"
+        >
+          {moreOpen ? (
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          <span>More details</span>
+        </button>
+
+        {moreOpen && (
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor={fieldId('paid-to')} className={fieldLabelClass}>
+                Paid to
+              </label>
+              <input
+                id={fieldId('paid-to')}
+                type="text"
+                disabled={disabled}
+                value={form.paidTo}
+                onChange={(event) => onFieldChange('paidTo', event.target.value)}
+                placeholder="e.g. Landlord or utility provider"
+                autoComplete="off"
+                className={fieldInputClass}
+              />
+            </div>
+
+            <div>
+              <label htmlFor={fieldId('receipt')} className={fieldLabelClass}>
+                Receipt / Reference number
+              </label>
+              <input
+                id={fieldId('receipt')}
+                type="text"
+                disabled={disabled}
+                value={form.receipt}
+                onChange={(event) => onFieldChange('receipt', event.target.value)}
+                placeholder="e.g. INV-2026-001"
+                autoComplete="off"
+                className={`${fieldInputClass} tabular-nums`}
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor={fieldId('notes')} className={fieldLabelClass}>
+                Notes
+              </label>
+              <textarea
+                id={fieldId('notes')}
+                rows={2}
+                disabled={disabled}
+                value={form.notes}
+                onChange={(event) => onFieldChange('notes', event.target.value)}
+                placeholder="Optional description or internal notes"
+                className={`${fieldInputClass} resize-y`}
+              />
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

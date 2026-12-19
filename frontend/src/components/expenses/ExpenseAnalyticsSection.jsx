@@ -1,40 +1,27 @@
 import React from 'react';
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { Receipt, TrendingUp, X } from 'lucide-react';
-import { EXPENSE_CATEGORIES } from '../../constants/expenseOptions';
+import { Receipt, TrendingUp } from 'lucide-react';
 import {
   formatChartAxisPKR,
   formatNumber,
   formatPKR,
+  formatPKRCompact,
 } from '../../utils/formatters';
 import { EmptyState } from '../common/EmptyState';
 import { SectionError } from '../common/SectionError';
 
-const labelClass = 'mb-1.5 block text-[11px] font-medium text-slate-600';
-const inputClass =
-  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 shadow-sm transition focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20';
-
-function CategoryTooltip({ active, payload }) {
-  if (!active || !payload?.length) return null;
-  const item = payload[0].payload;
+function prefersReducedMotion() {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
-      <p className="font-semibold text-slate-900">{item.category}</p>
-      <p className="mt-0.5 font-medium text-indigo-600 tabular-nums">
-        {formatPKR(item.totalAmount)}
-      </p>
-      <p className="text-slate-500 tabular-nums">
-        {formatNumber(item.count)} {item.count === 1 ? 'entry' : 'entries'}
-      </p>
-    </div>
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   );
 }
 
@@ -42,12 +29,12 @@ function MonthTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const item = payload[0].payload;
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
-      <p className="font-semibold text-slate-900">{item.label}</p>
-      <p className="mt-0.5 font-medium text-sky-600 tabular-nums">
+    <div className="rounded-[var(--pd-radius-lg)] border border-[var(--pd-border)] bg-[var(--pd-bg-surface)] px-3 py-2 text-xs shadow-[var(--pd-shadow-subtle)]">
+      <p className="font-semibold text-[var(--pd-text-primary)]">{item.label}</p>
+      <p className="mt-0.5 font-medium text-[var(--pd-negative)] tabular-nums">
         {formatPKR(item.totalAmount)}
       </p>
-      <p className="text-slate-500 tabular-nums">
+      <p className="text-[var(--pd-text-muted)] tabular-nums">
         {formatNumber(item.count)} {item.count === 1 ? 'entry' : 'entries'}
       </p>
     </div>
@@ -56,300 +43,214 @@ function MonthTooltip({ active, payload }) {
 
 function AnalyticsSkeleton() {
   return (
-    <div aria-hidden="true">
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {Array.from({ length: 2 }).map((_, index) => (
-          <div
-            key={index}
-            className="rounded-lg border border-slate-200 bg-slate-50/60 px-4 py-3"
-          >
-            <div className="h-2.5 w-24 animate-pulse rounded bg-slate-200" />
-            <div className="mt-2 h-5 w-32 animate-pulse rounded bg-slate-200" />
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {Array.from({ length: 2 }).map((_, index) => (
-          <div key={index}>
-            <div className="h-3 w-32 animate-pulse rounded bg-slate-200" />
-            <div className="mt-1.5 h-2.5 w-44 animate-pulse rounded bg-slate-100" />
-            <div className="mt-3 h-64 w-full animate-pulse rounded-lg bg-slate-100" />
-          </div>
-        ))}
-      </div>
-      <span className="sr-only" role="status">
-        Loading expense analytics…
-      </span>
+    <div
+      className="grid grid-cols-1 gap-4 lg:grid-cols-2"
+      aria-busy="true"
+      aria-label="Loading expense insights"
+    >
+      {Array.from({ length: 2 }).map((_, index) => (
+        <div
+          key={index}
+          className="rounded-[var(--pd-radius-xl)] border border-[var(--pd-border)] bg-[var(--pd-bg-surface)] p-5"
+        >
+          <div className="h-3.5 w-36 animate-pulse motion-reduce:animate-none rounded bg-[var(--pd-bg-subtle)]" />
+          <div className="mt-1.5 h-2.5 w-48 animate-pulse motion-reduce:animate-none rounded bg-[var(--pd-bg-subtle)]" />
+          <div className="mt-4 h-56 w-full animate-pulse motion-reduce:animate-none rounded-[var(--pd-radius-lg)] bg-[var(--pd-bg-subtle)]" />
+        </div>
+      ))}
     </div>
   );
 }
 
-/**
- * Expense analytics backed by GET /api/dashboard/expenses with category and
- * date-range filtering, total/count KPIs, category breakdown, and monthly trend.
- */
 export function ExpenseAnalyticsSection({
-  filters,
-  onFilterChange,
-  onClearFilters,
   data,
   loading,
-  refreshing,
   error,
   onRetry,
 }) {
-  const hasFilters = Boolean(
-    filters.category || filters.startDate || filters.endDate
+  if (loading && !data) {
+    return <AnalyticsSkeleton />;
+  }
+
+  if (error) {
+    return (
+      <SectionError
+        title="Could not load expense insights"
+        message={error}
+        onRetry={onRetry}
+      />
+    );
+  }
+
+  if (!data) return null;
+
+  const categoryData = data.byCategory || [];
+  const monthlyData = data.monthlyChart || [];
+  const maxCategoryAmount = categoryData.reduce(
+    (max, item) => Math.max(max, item.totalAmount || 0),
+    0
   );
-  const categoryData = data?.byCategory || [];
-  const monthlyData = data?.monthlyChart || [];
-  const categoryChartHeight = Math.max(240, categoryData.length * 26 + 32);
+  const reduceMotion = prefersReducedMotion();
 
   return (
-    <section className="relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
-      {refreshing && (
-        <div
-          className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-indigo-100"
-          aria-hidden="true"
-        >
-          <div className="h-full w-1/3 animate-pulse bg-indigo-500" />
-        </div>
-      )}
-
-      <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">Expense Analytics</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Analyze recorded office spending by date range and category.
+    <section
+      aria-label="Expense insights"
+      className="grid grid-cols-1 gap-4 lg:grid-cols-2"
+    >
+      {/* Card 1: Category Breakdown (Horizontal Bars with Amounts) */}
+      <div className="flex h-full flex-col rounded-[var(--pd-radius-xl)] border border-[var(--pd-border)] bg-[var(--pd-bg-surface)] p-5">
+        <div className="mb-4">
+          <h2 className="text-sm font-semibold tracking-tight text-[var(--pd-text-primary)]">
+            Category breakdown
+          </h2>
+          <p className="mt-0.5 text-xs text-[var(--pd-text-muted)]">
+            Spending distribution across categories (PKR)
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {refreshing && (
-            <span className="text-[11px] text-slate-400">Updating analytics...</span>
-          )}
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={onClearFilters}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              Clear filters
-            </button>
+
+        <div className="flex-1">
+          {categoryData.length === 0 ? (
+            <EmptyState
+              icon={Receipt}
+              title="No category spending"
+              description="No expenses match the selected period."
+              className="h-56"
+            />
+          ) : (
+            <ul className="space-y-3">
+              {categoryData.slice(0, 8).map((item) => {
+                const widthPct =
+                  maxCategoryAmount > 0
+                    ? Math.round((item.totalAmount / maxCategoryAmount) * 100)
+                    : 0;
+
+                return (
+                  <li key={item.category} className="space-y-1">
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-[var(--pd-text-primary)]">
+                        {item.category}
+                      </span>
+                      <span
+                        className="shrink-0 font-semibold text-[var(--pd-text-primary)] tabular-nums"
+                        title={formatPKR(item.totalAmount)}
+                      >
+                        {formatPKRCompact(item.totalAmount)}
+                      </span>
+                    </div>
+                    <div
+                      className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--pd-negative-bg)]"
+                      aria-hidden="true"
+                    >
+                      <div
+                        className="h-full rounded-full bg-[var(--pd-negative)]"
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
       </div>
 
-      <div className="border-b border-slate-100 bg-slate-50/40 px-5 py-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div>
-            <label htmlFor="analytics-category" className={labelClass}>
-              Category
-            </label>
-            <select
-              id="analytics-category"
-              value={filters.category}
-              onChange={(event) => onFilterChange('category', event.target.value)}
-              className={inputClass}
-            >
-              <option value="">All categories</option>
-              {EXPENSE_CATEGORIES.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="analytics-start-date" className={labelClass}>
-              Start date
-            </label>
-            <input
-              id="analytics-start-date"
-              type="date"
-              value={filters.startDate}
-              onChange={(event) => onFilterChange('startDate', event.target.value)}
-              className={inputClass}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="analytics-end-date" className={labelClass}>
-              End date
-            </label>
-            <input
-              id="analytics-end-date"
-              type="date"
-              value={filters.endDate}
-              onChange={(event) => onFilterChange('endDate', event.target.value)}
-              className={inputClass}
-            />
-          </div>
+      {/* Card 2: Monthly Trend Line */}
+      <div className="flex h-full flex-col rounded-[var(--pd-radius-xl)] border border-[var(--pd-border)] bg-[var(--pd-bg-surface)] p-5">
+        <div className="mb-4">
+          <h2 className="text-sm font-semibold tracking-tight text-[var(--pd-text-primary)]">
+            Monthly trend
+          </h2>
+          <p className="mt-0.5 text-xs text-[var(--pd-text-muted)]">
+            Recorded office spending over time (PKR)
+          </p>
         </div>
-      </div>
 
-      <div className="p-5">
-        {loading && !data ? (
-          <AnalyticsSkeleton />
-        ) : error ? (
-          <SectionError
-            title="Could not load expense analytics"
-            message={error}
-            onRetry={onRetry}
-          />
-        ) : data ? (
-          <>
-            <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-slate-200 bg-slate-50/60 px-4 py-3">
-                <p className="text-[11px] font-medium text-slate-500">
-                  Total Expenses
-                </p>
-                <p className="mt-0.5 text-lg font-semibold text-slate-900 tabular-nums">
-                  {formatPKR(data.totalExpenses)}
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50/60 px-4 py-3">
-                <p className="text-[11px] font-medium text-slate-500">
-                  Expense Records
-                </p>
-                <p className="mt-0.5 text-lg font-semibold text-slate-900 tabular-nums">
-                  {formatNumber(data.totalCount)}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className="min-w-0">
-                <h3 className="text-xs font-semibold text-slate-700">
-                  Spending by Category
-                </h3>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Total amount per category (PKR)
-                </p>
-
-                {categoryData.length === 0 ? (
-                  <EmptyState
-                    icon={Receipt}
-                    title="No category spending"
-                    description={
-                      hasFilters
-                        ? 'No expenses match the selected analytics filters.'
-                        : 'Category spending will appear once expenses are recorded.'
-                    }
-                    className="h-64"
-                  />
-                ) : (
-                  <div style={{ height: categoryChartHeight }} className="mt-3 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart
-                        data={categoryData}
-                        layout="vertical"
-                        margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-                      >
-                        <CartesianGrid
-                          strokeDasharray="3 3"
-                          horizontal={false}
-                          stroke="#E2E8F0"
-                        />
-                        <XAxis
-                          type="number"
-                          tick={{ fontSize: 11, fill: '#64748B' }}
-                          axisLine={{ stroke: '#E2E8F0' }}
-                          tickLine={false}
-                          tickFormatter={formatChartAxisPKR}
-                        />
-                        <YAxis
-                          type="category"
-                          dataKey="category"
-                          width={112}
-                          tick={{ fontSize: 11, fill: '#334155' }}
-                          axisLine={false}
-                          tickLine={false}
-                          tickFormatter={(value) => {
-                            const text = String(value);
-                            return text.length > 15 ? `${text.slice(0, 14)}…` : text;
-                          }}
-                        />
-                        <Tooltip
-                          content={<CategoryTooltip />}
-                          cursor={{ fill: '#F8FAFC' }}
-                        />
-                        <Bar
-                          dataKey="totalAmount"
-                          fill="#6366F1"
-                          radius={[0, 4, 4, 0]}
-                          barSize={16}
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
+        <div className="flex-1">
+          {monthlyData.length === 0 ? (
+            <EmptyState
+              icon={TrendingUp}
+              title="No monthly trend"
+              description="No monthly spending data for the selected period."
+              className="h-56"
+            />
+          ) : (
+            <figure className="h-full">
+              <div
+                className="h-56 w-full"
+                role="img"
+                aria-label={`Monthly expense trend line across ${monthlyData.length} periods`}
+              >
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={monthlyData}
+                    margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="var(--pd-chart-grid)"
+                    />
+                    <XAxis
+                      dataKey="label"
+                      tick={{
+                        fontSize: 11,
+                        fill: 'var(--pd-chart-axis)',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                      axisLine={{ stroke: 'var(--pd-chart-grid)' }}
+                      tickLine={false}
+                      interval="preserveStartEnd"
+                    />
+                    <YAxis
+                      tick={{
+                        fontSize: 11,
+                        fill: 'var(--pd-chart-axis)',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={formatChartAxisPKR}
+                      width={52}
+                    />
+                    <Tooltip
+                      content={<MonthTooltip />}
+                      cursor={{ stroke: 'var(--pd-border-strong)' }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="totalAmount"
+                      stroke="var(--pd-negative)"
+                      strokeWidth={2}
+                      dot={{ r: 3, fill: 'var(--pd-negative)' }}
+                      activeDot={{ r: 5, fill: 'var(--pd-negative)' }}
+                      isAnimationActive={!reduceMotion}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
               </div>
 
-              <div className="min-w-0">
-                <h3 className="text-xs font-semibold text-slate-700">
-                  Monthly Expense Trend
-                </h3>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Recorded office expenses over time (PKR)
-                </p>
-
-                {monthlyData.length === 0 ? (
-                  <EmptyState
-                    icon={TrendingUp}
-                    title="No monthly expense trend"
-                    description={
-                      hasFilters
-                        ? 'No expenses match the selected analytics filters.'
-                        : 'Monthly trends will appear once expenses are recorded.'
-                    }
-                    className="h-64"
-                  />
-                ) : (
-                  <div className="mt-3 h-64 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart
-                        data={monthlyData}
-                        margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
-                      >
-                        <CartesianGrid
-                          strokeDasharray="3 3"
-                          vertical={false}
-                          stroke="#E2E8F0"
-                        />
-                        <XAxis
-                          dataKey="label"
-                          tick={{ fontSize: 11, fill: '#64748B' }}
-                          axisLine={{ stroke: '#E2E8F0' }}
-                          tickLine={false}
-                          interval="preserveStartEnd"
-                        />
-                        <YAxis
-                          tick={{ fontSize: 11, fill: '#64748B' }}
-                          axisLine={false}
-                          tickLine={false}
-                          tickFormatter={formatChartAxisPKR}
-                          width={52}
-                        />
-                        <Tooltip
-                          content={<MonthTooltip />}
-                          cursor={{ fill: '#F8FAFC' }}
-                        />
-                        <Bar
-                          dataKey="totalAmount"
-                          fill="#0EA5E9"
-                          radius={[4, 4, 0, 0]}
-                          maxBarSize={40}
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </div>
-            </div>
-          </>
-        ) : null}
+              <table className="sr-only">
+                <caption>Monthly office expenses in PKR</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Month</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Entries</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {monthlyData.map((item) => (
+                    <tr key={item.label}>
+                      <td>{item.label}</td>
+                      <td>{formatPKR(item.totalAmount)}</td>
+                      <td>{item.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </figure>
+          )}
+        </div>
       </div>
     </section>
   );

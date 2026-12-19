@@ -50,7 +50,7 @@ export function AppLayout() {
       : meta.title;
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen bg-[var(--pd-bg-canvas)] text-[var(--pd-text-primary)]">
       <Sidebar isOpen={sidebarOpen} onClose={closeSidebar} />
 
       <div className="flex min-w-0 flex-1 flex-col">

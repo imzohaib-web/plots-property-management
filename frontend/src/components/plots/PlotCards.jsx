@@ -7,8 +7,10 @@ import {
   formatMarla,
   formatPriceCompact,
   formatPriceExact,
+  formatPricePerMarla,
   formatRoadWidth,
   getProjectName,
+  isPlotIncomplete,
 } from '../../utils/plotFormatters';
 
 function CardField({ label, children }) {
@@ -30,28 +32,37 @@ export function PlotCards({ plots = [], onView }) {
       {plots.map((plot) => {
         const projectName = getProjectName(plot.projectId);
         const price = formatPriceCompact(plot.demandPrice);
+        const pricePerMarla = formatPricePerMarla(plot.demandPrice, plot.sizeMarla);
         const soldPrice = formatPriceCompact(plot.soldPrice);
-        const blockLabel = plot.block || 'Unspecified block';
+        const blockLabel = plot.block || '—';
+        const incomplete = isPlotIncomplete(plot);
 
         return (
           <article
             key={plot._id}
             onClick={() => onView(plot)}
-            className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-card transition hover:border-slate-300"
+            className="cursor-pointer rounded-[var(--pd-radius-xl)] border border-[var(--pd-border)] bg-[var(--pd-bg-surface)] p-4 transition hover:border-[var(--pd-border-strong)]"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                  Plot
-                </p>
-                <h3 className="truncate text-base font-semibold text-slate-900">
+                <div className="flex items-center gap-2">
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--pd-text-muted)]">
+                    Plot
+                  </p>
+                  {incomplete && (
+                    <span className="rounded-[var(--pd-radius-sm)] border border-[var(--pd-warning-border)] bg-[var(--pd-warning-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--pd-warning-text)]">
+                      Incomplete
+                    </span>
+                  )}
+                </div>
+                <h3 className="truncate font-mono text-base font-semibold text-[var(--pd-text-primary)] tabular-nums">
                   <button
                     type="button"
                     onClick={(event) => {
                       event.stopPropagation();
                       onView(plot);
                     }}
-                    className="rounded text-left transition hover:text-indigo-700 hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="rounded text-left transition hover:text-[var(--pd-accent-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-focus-ring)]"
                     title="Open plot details"
                   >
                     {plot.plotNumber}
@@ -88,14 +99,21 @@ export function PlotCards({ plots = [], onView }) {
               </CardField>
               <CardField label="Demand Price">
                 {price ? (
-                  <span
-                    className="font-semibold text-slate-900 tabular-nums"
-                    title={formatPriceExact(plot.demandPrice)}
-                  >
-                    {price}
-                  </span>
+                  <div>
+                    <span
+                      className="font-semibold text-[var(--pd-text-primary)] tabular-nums"
+                      title={formatPriceExact(plot.demandPrice)}
+                    >
+                      {price}
+                    </span>
+                    {pricePerMarla && (
+                      <span className="mt-0.5 block text-[10px] font-medium text-[var(--pd-text-secondary)] tabular-nums">
+                        {pricePerMarla}
+                      </span>
+                    )}
+                  </div>
                 ) : (
-                  <span className="text-slate-400">Unspecified</span>
+                  <span className="text-[var(--pd-text-muted)]" title="Not specified">—</span>
                 )}
                 {plot.status === 'Sold' && soldPrice && (
                   <span className="mt-0.5 block text-[10px] font-normal text-slate-400 tabular-nums">

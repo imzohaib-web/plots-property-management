@@ -1,12 +1,9 @@
 import React, { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
-  Building2,
   LayoutDashboard,
   MapPin,
   Receipt,
-  Settings,
-  User,
   X,
 } from 'lucide-react';
 
@@ -15,6 +12,43 @@ const NAV_ITEMS = [
   { label: 'Plot Inventory', to: '/plots', icon: MapPin },
   { label: 'Expenses', to: '/expenses', icon: Receipt },
 ];
+
+function BrandMark() {
+  return (
+    <svg
+      width="26"
+      height="26"
+      viewBox="0 0 26 26"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <rect
+        x="1"
+        y="1"
+        width="24"
+        height="24"
+        rx="6"
+        fill="var(--pd-bg-canvas)"
+        stroke="var(--pd-border-strong)"
+        strokeWidth="1"
+      />
+      <path
+        d="M6.5 19.5V8.5L13 5.5L19.5 8.5V19.5H6.5Z"
+        stroke="var(--pd-accent-primary)"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M6.5 13.5H19.5M13 5.5V19.5"
+        stroke="var(--pd-accent-primary)"
+        strokeWidth="1.25"
+        strokeOpacity="0.65"
+      />
+    </svg>
+  );
+}
 
 export function Sidebar({ isOpen, onClose }) {
   useEffect(() => {
@@ -40,7 +74,7 @@ export function Sidebar({ isOpen, onClose }) {
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px] lg:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
@@ -48,21 +82,19 @@ export function Sidebar({ isOpen, onClose }) {
 
       <aside
         aria-label="Primary Navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-[var(--pd-border)] bg-[var(--pd-bg-surface)] transition-transform duration-200 ease-out lg:static lg:visible lg:translate-x-0 ${
+          isOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
       >
-        {/* Brand Header */}
-        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
+        {/* Quiet Brand Header */}
+        <div className="flex h-14 items-center justify-between border-b border-[var(--pd-border)] px-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
-              <Building2 className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div>
-              <span className="block text-sm font-semibold tracking-tight text-slate-900">
+            <BrandMark />
+            <div className="leading-tight">
+              <span className="block text-[13px] font-semibold tracking-tight text-[var(--pd-text-primary)]">
                 Property Desk
               </span>
-              <span className="block text-[11px] text-slate-500">
+              <span className="block text-[10px] font-medium text-[var(--pd-text-muted)]">
                 Seller Operations
               </span>
             </div>
@@ -71,7 +103,7 @@ export function Sidebar({ isOpen, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 lg:hidden"
+            className="rounded-[var(--pd-radius-md)] p-1.5 text-[var(--pd-text-muted)] hover:bg-[var(--pd-bg-subtle)] hover:text-[var(--pd-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-focus-ring)] lg:hidden"
             aria-label="Close navigation menu"
           >
             <X className="h-4 w-4" />
@@ -80,7 +112,7 @@ export function Sidebar({ isOpen, onClose }) {
 
         {/* Navigation Links */}
         <nav className="flex-1 space-y-1 px-3 py-4">
-          <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <p className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--pd-text-muted)]">
             Workspace
           </p>
           {NAV_ITEMS.map(({ label, to, icon: Icon, end }) => (
@@ -90,10 +122,10 @@ export function Sidebar({ isOpen, onClose }) {
               end={end}
               onClick={onClose}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                `relative flex items-center gap-2.5 rounded-[var(--pd-radius-lg)] px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-focus-ring)] ${
                   isActive
-                    ? 'bg-indigo-50 text-indigo-700'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[var(--pd-accent-primary-tint)] font-semibold text-[var(--pd-accent-primary)] before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-0.5 before:rounded-full before:bg-[var(--pd-accent-primary)]'
+                    : 'font-medium text-[var(--pd-text-secondary)] hover:bg-[var(--pd-bg-canvas)] hover:text-[var(--pd-text-primary)]'
                 }`
               }
             >
@@ -101,7 +133,9 @@ export function Sidebar({ isOpen, onClose }) {
                 <>
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      isActive ? 'text-indigo-600' : 'text-slate-400'
+                      isActive
+                        ? 'text-[var(--pd-accent-primary)]'
+                        : 'text-[var(--pd-text-muted)]'
                     }`}
                     aria-hidden="true"
                   />
@@ -111,39 +145,6 @@ export function Sidebar({ isOpen, onClose }) {
             </NavLink>
           ))}
         </nav>
-
-        {/* Bottom Utility & Seller Profile */}
-        <div className="border-t border-slate-200 p-3 space-y-2">
-          <button
-            type="button"
-            disabled
-            aria-disabled="true"
-            title="Settings will be available in a future update"
-            className="flex w-full cursor-not-allowed items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-slate-400"
-          >
-            <span className="flex items-center gap-3">
-              <Settings className="h-4 w-4 text-slate-400" aria-hidden="true" />
-              <span>Settings</span>
-            </span>
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-              Soon
-            </span>
-          </button>
-
-          <div className="flex items-center gap-3 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
-              <User className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-slate-900">
-                Seller Desk
-              </p>
-              <p className="truncate text-[11px] text-slate-500">
-                Internal Portal
-              </p>
-            </div>
-          </div>
-        </div>
       </aside>
     </>
   );

@@ -58,26 +58,34 @@ export function EditPlotModal({
   onClose,
   onUpdated,
   projectOptions = [],
-  categoryOptions = [],
 }) {
   const [form, setForm] = useState(() => formFromPlot(plot));
+  const [initialSnapshot, setInitialSnapshot] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [errorTrigger, setErrorTrigger] = useState(0);
   const submittingRef = useRef(false);
   const [categoryDraft, setCategoryDraft] = useState('');
 
   useEffect(() => {
     if (!open || !plot) return;
-    setForm(formFromPlot(plot));
+    const initial = formFromPlot(plot);
+    setForm(initial);
+    setInitialSnapshot(JSON.stringify(initial));
     setFieldErrors({});
     setSubmitError(null);
     setSubmitting(false);
+    setErrorTrigger(0);
     submittingRef.current = false;
     setCategoryDraft('');
-    // Only reset when opening for a plot; do not clobber edits during a refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, plot?._id]);
+
+  const isDirty = useMemo(
+    () => open && initialSnapshot !== '' && JSON.stringify(form) !== initialSnapshot,
+    [open, form, initialSnapshot]
+  );
 
   const projectsForForm = useMemo(() => {
     const options = [...projectOptions];
@@ -100,19 +108,6 @@ export function EditPlotModal({
     return options.sort((a, b) => a.name.localeCompare(b.name));
   }, [projectOptions, plot?.projectId]);
 
-  const categorySuggestions = useMemo(
-    () =>
-      categoryOptions
-        .filter(
-          (category) =>
-            !form.categories.some(
-              (selected) => selected.toLowerCase() === category.toLowerCase()
-            )
-        )
-        .slice(0, 10),
-    [categoryOptions, form.categories]
-  );
-
   const updateField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }));
     setSubmitError(null);
@@ -122,6 +117,21 @@ export function EditPlotModal({
       delete next[field];
       return next;
     });
+  };
+
+  const validateSingleField = (field) => {
+    if (field === 'plotNumber' && !form.plotNumber.trim()) {
+      setFieldErrors((c) => ({ ...c, plotNumber: 'Plot number is required.' }));
+    } else if (field === 'sizeMarla') {
+      const res = parseOptionalNonNegative(form.sizeMarla, 'Plot size');
+      if (res.error) setFieldErrors((c) => ({ ...c, sizeMarla: res.error }));
+    } else if (field === 'demandPrice') {
+      const res = parseOptionalPositivePrice(form.demandPrice);
+      if (res.error) setFieldErrors((c) => ({ ...c, demandPrice: res.error }));
+    } else if (field === 'roadWidth') {
+      const res = parseOptionalNonNegative(form.roadWidth, 'Road width');
+      if (res.error) setFieldErrors((c) => ({ ...c, roadWidth: res.error }));
+    }
   };
 
   const addCategory = (rawValue) => {
@@ -210,6 +220,7 @@ export function EditPlotModal({
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
       setSubmitError(null);
+      setErrorTrigger((n) => n + 1);
       return;
     }
 
@@ -234,12 +245,10 @@ export function EditPlotModal({
       inventoryDate: form.inventoryDate || null,
     };
 
-    // Sold is final; never send a status transition out of Sold.
     if (!isSoldPlot) {
       payload.status = form.status;
     }
 
-    // The backend records PRICE_UPDATED only when demandPrice changes.
     if (priceChanged && form.priceNote.trim()) {
       payload.priceNote = form.priceNote.trim();
     }
@@ -267,6 +276,7 @@ export function EditPlotModal({
             ...current,
             ...detailFieldErrors,
           }));
+          setErrorTrigger((n) => n + 1);
         }
       }
     } finally {
@@ -285,14 +295,16 @@ export function EditPlotModal({
       onClose={handleClose}
       title={`Edit Plot ${plot.plotNumber}`}
       description="Update property details or demand price. Leave unknown fields blank."
-      size="max-w-3xl"
-      footer={
+      size="max-w-[640px]"
+      isDirty={isDirty}
+      errorTrigger={errorTrigger}
+      footer={(requestClose) => (
         <>
           <button
             type="button"
-            onClick={handleClose}
+            onClick={requestClose}
             disabled={submitting}
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+            className="inline-flex items-center justify-center rounded-[var(--pd-radius-lg)] border border-[var(--pd-border)] bg-[var(--pd-bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--pd-text-secondary)] transition hover:bg-[var(--pd-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-focus-ring)]"
           >
             Cancel
           </button>
@@ -300,7 +312,7 @@ export function EditPlotModal({
             type="submit"
             form="edit-plot-form"
             disabled={submitting}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+            className="inline-flex items-center justify-center gap-1.5 rounded-[var(--pd-radius-lg)] bg-[var(--pd-accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--pd-text-on-hero)] transition hover:bg-[var(--pd-accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-focus-ring)] focus-visible:ring-offset-2"
           >
             {submitting ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -310,15 +322,15 @@ export function EditPlotModal({
             {submitting ? 'Saving…' : 'Save changes'}
           </button>
         </>
-      }
+      )}
     >
       <form id="edit-plot-form" onSubmit={handleSubmit} noValidate>
         {submitError && (
           <div
             role="alert"
-            className="mb-4 flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50/70 px-3.5 py-3 text-xs text-rose-800"
+            className="mb-4 flex items-start gap-2.5 rounded-[var(--pd-radius-lg)] border border-[var(--pd-negative-border)] bg-[var(--pd-negative-bg)] px-3.5 py-3 text-xs text-[var(--pd-negative)]"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
               <p className="font-semibold">
                 {submitError.message || 'Could not update this plot.'}
@@ -343,24 +355,20 @@ export function EditPlotModal({
           form={form}
           fieldErrors={fieldErrors}
           onFieldChange={updateField}
+          onFieldBlur={validateSingleField}
           categoryDraft={categoryDraft}
           onCategoryDraftChange={setCategoryDraft}
           onAddCategory={addCategory}
           onRemoveCategory={removeCategory}
           onCategoryKeyDown={handleCategoryKeyDown}
-          categorySuggestions={categorySuggestions}
           projectOptions={projectsForForm}
           statusOptions={NON_SOLD_STATUSES}
           statusReadOnly={isSoldPlot}
-          statusHelper={
-            isSoldPlot
-              ? ''
-              : 'Sold is recorded through Manage Status with the actual sale price.'
-          }
           priceNote={form.priceNote}
           onPriceNoteChange={(value) => updateField('priceNote', value)}
           showPriceNote
           autofocus
+          excludePlotId={plot._id}
         />
       </form>
     </Modal>

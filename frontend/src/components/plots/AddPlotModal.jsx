@@ -10,41 +10,41 @@ import {
   parseOptionalPositivePrice,
 } from './PlotFormFields';
 
+const CREATION_STATUSES = ADD_PLOT_STATUSES.filter(
+  (s) => s === 'Available' || s === 'Reserved'
+);
+
 export function AddPlotModal({
   open,
   onClose,
   onCreated,
   projectOptions = [],
-  categoryOptions = [],
 }) {
   const [form, setForm] = useState(createEmptyPlotForm);
+  const [initialSnapshot, setInitialSnapshot] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [errorTrigger, setErrorTrigger] = useState(0);
   const submittingRef = useRef(false);
   const [categoryDraft, setCategoryDraft] = useState('');
 
   useEffect(() => {
     if (!open) return;
-    setForm(createEmptyPlotForm());
+    const initial = createEmptyPlotForm();
+    setForm(initial);
+    setInitialSnapshot(JSON.stringify(initial));
     setFieldErrors({});
     setSubmitError(null);
     setSubmitting(false);
+    setErrorTrigger(0);
     submittingRef.current = false;
     setCategoryDraft('');
   }, [open]);
 
-  const categorySuggestions = useMemo(
-    () =>
-      categoryOptions
-        .filter(
-          (category) =>
-            !form.categories.some(
-              (selected) => selected.toLowerCase() === category.toLowerCase()
-            )
-        )
-        .slice(0, 10),
-    [categoryOptions, form.categories]
+  const isDirty = useMemo(
+    () => open && JSON.stringify(form) !== initialSnapshot,
+    [open, form, initialSnapshot]
   );
 
   const updateField = (field, value) => {
@@ -56,6 +56,21 @@ export function AddPlotModal({
       delete next[field];
       return next;
     });
+  };
+
+  const validateSingleField = (field) => {
+    if (field === 'plotNumber' && !form.plotNumber.trim()) {
+      setFieldErrors((c) => ({ ...c, plotNumber: 'Plot number is required.' }));
+    } else if (field === 'sizeMarla') {
+      const res = parseOptionalNonNegative(form.sizeMarla, 'Plot size');
+      if (res.error) setFieldErrors((c) => ({ ...c, sizeMarla: res.error }));
+    } else if (field === 'demandPrice') {
+      const res = parseOptionalPositivePrice(form.demandPrice);
+      if (res.error) setFieldErrors((c) => ({ ...c, demandPrice: res.error }));
+    } else if (field === 'roadWidth') {
+      const res = parseOptionalNonNegative(form.roadWidth, 'Road width');
+      if (res.error) setFieldErrors((c) => ({ ...c, roadWidth: res.error }));
+    }
   };
 
   const addCategory = (rawValue) => {
@@ -128,13 +143,14 @@ export function AddPlotModal({
     if (form.areaType && !AREA_TYPES.includes(form.areaType)) {
       nextErrors.areaType = 'Select a valid area type.';
     }
-    if (!ADD_PLOT_STATUSES.includes(form.status)) {
+    if (!CREATION_STATUSES.includes(form.status)) {
       nextErrors.status = 'Select a valid status.';
     }
 
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
       setSubmitError(null);
+      setErrorTrigger((n) => n + 1);
       return;
     }
 
@@ -174,6 +190,7 @@ export function AddPlotModal({
         });
         if (Object.keys(detailFieldErrors).length > 0) {
           setFieldErrors((current) => ({ ...current, ...detailFieldErrors }));
+          setErrorTrigger((n) => n + 1);
         }
       }
     } finally {
@@ -188,14 +205,16 @@ export function AddPlotModal({
       onClose={handleClose}
       title="Add Plot"
       description="Create a new inventory record. Leave unknown details blank rather than guessing."
-      size="max-w-3xl"
-      footer={
+      size="max-w-[640px]"
+      isDirty={isDirty}
+      errorTrigger={errorTrigger}
+      footer={(requestClose) => (
         <>
           <button
             type="button"
-            onClick={handleClose}
+            onClick={requestClose}
             disabled={submitting}
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+            className="inline-flex items-center justify-center rounded-[var(--pd-radius-lg)] border border-[var(--pd-border)] bg-[var(--pd-bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--pd-text-secondary)] transition hover:bg-[var(--pd-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-focus-ring)]"
           >
             Cancel
           </button>
@@ -203,7 +222,7 @@ export function AddPlotModal({
             type="submit"
             form="add-plot-form"
             disabled={submitting}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+            className="inline-flex items-center justify-center gap-1.5 rounded-[var(--pd-radius-lg)] bg-[var(--pd-accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--pd-text-on-hero)] transition hover:bg-[var(--pd-accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-focus-ring)] focus-visible:ring-offset-2"
           >
             {submitting ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -213,15 +232,15 @@ export function AddPlotModal({
             {submitting ? 'Creating…' : 'Create plot'}
           </button>
         </>
-      }
+      )}
     >
       <form id="add-plot-form" onSubmit={handleSubmit} noValidate>
         {submitError && (
           <div
             role="alert"
-            className="mb-4 flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50/70 px-3.5 py-3 text-xs text-rose-800"
+            className="mb-4 flex items-start gap-2.5 rounded-[var(--pd-radius-lg)] border border-[var(--pd-negative-border)] bg-[var(--pd-negative-bg)] px-3.5 py-3 text-xs text-[var(--pd-negative)]"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
               <p className="font-semibold">
                 {submitError.message || 'Could not create this plot.'}
@@ -246,15 +265,14 @@ export function AddPlotModal({
           form={form}
           fieldErrors={fieldErrors}
           onFieldChange={updateField}
+          onFieldBlur={validateSingleField}
           categoryDraft={categoryDraft}
           onCategoryDraftChange={setCategoryDraft}
           onAddCategory={addCategory}
           onRemoveCategory={removeCategory}
           onCategoryKeyDown={handleCategoryKeyDown}
-          categorySuggestions={categorySuggestions}
           projectOptions={projectOptions}
-          statusOptions={ADD_PLOT_STATUSES}
-          statusHelper="Sold status is recorded from the plot details page after creation."
+          statusOptions={CREATION_STATUSES}
           autofocus
         />
       </form>

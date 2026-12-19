@@ -1,28 +1,31 @@
 import React from 'react';
 
-const STATUS_STYLES = {
-  Available: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  Reserved: 'bg-amber-50 text-amber-700 ring-amber-200',
-  Sold: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
-  Unavailable: 'bg-slate-100 text-slate-600 ring-slate-200',
-};
-
-const DOT_STYLES = {
-  Available: 'bg-emerald-500',
-  Reserved: 'bg-amber-500',
-  Sold: 'bg-indigo-500',
-  Unavailable: 'bg-slate-400',
+const PILL_STYLES = {
+  Reserved:
+    'rounded-full bg-[var(--pd-warning-bg)] px-2.5 py-0.5 text-[var(--pd-warning-text)] ring-1 ring-inset ring-[var(--pd-warning-border)]',
+  Sold:
+    'rounded-full bg-[var(--pd-text-primary)] px-2.5 py-0.5 text-[var(--pd-bg-surface)]',
+  Unavailable:
+    'rounded-full bg-[var(--pd-bg-subtle)] px-2.5 py-0.5 text-[var(--pd-text-muted)] ring-1 ring-inset ring-[var(--pd-border)]',
 };
 
 export function StatusBadge({ status }) {
-  const style = STATUS_STYLES[status] || STATUS_STYLES.Unavailable;
-  const dot = DOT_STYLES[status] || DOT_STYLES.Unavailable;
+  if (status === 'Available') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--pd-accent-primary)]">
+        <span
+          className="h-1.5 w-1.5 rounded-full bg-[var(--pd-accent-primary)]"
+          aria-hidden="true"
+        />
+        Available
+      </span>
+    );
+  }
+
+  const style = PILL_STYLES[status] || PILL_STYLES.Unavailable;
 
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${style}`}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />
+    <span className={`inline-flex items-center text-xs font-medium ${style}`}>
       {status || 'Unknown'}
     </span>
   );

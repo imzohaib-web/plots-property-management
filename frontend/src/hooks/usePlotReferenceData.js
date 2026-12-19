@@ -36,6 +36,21 @@ function extractCategories(inventory) {
   ).sort((a, b) => a.localeCompare(b));
 }
 
+function extractProjectCounts(inventory) {
+  const counts = {};
+  let unspecifiedCount = 0;
+
+  (inventory?.byProject || []).forEach((entry) => {
+    if (entry?.projectId) {
+      counts[String(entry.projectId)] = entry.count ?? 0;
+    } else {
+      unspecifiedCount += entry?.count ?? 0;
+    }
+  });
+
+  return { byId: counts, unspecified: unspecifiedCount };
+}
+
 /**
  * Loads portfolio totals plus real project/category options. The backend does
  * not expose a project-list endpoint, so the existing dashboard inventory
@@ -44,6 +59,9 @@ function extractCategories(inventory) {
 export function usePlotReferenceData() {
   const [totalPlots, setTotalPlots] = useState(null);
   const [availablePlots, setAvailablePlots] = useState(null);
+  const [soldPlots, setSoldPlots] = useState(null);
+  const [reservedPlots, setReservedPlots] = useState(null);
+  const [projectCounts, setProjectCounts] = useState({ byId: {}, unspecified: 0 });
   const [projects, setProjects] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -73,6 +91,8 @@ export function usePlotReferenceData() {
       const stats = overviewResult.value?.plotStatistics || {};
       setTotalPlots(stats.totalPlots ?? 0);
       setAvailablePlots(stats.availablePlots ?? 0);
+      setSoldPlots(stats.soldPlots ?? 0);
+      setReservedPlots(stats.reservedPlots ?? 0);
     } else if (!isCanceled(overviewResult.reason)) {
       errors.push(
         overviewResult.reason?.message || 'Could not load inventory totals.'
@@ -81,6 +101,7 @@ export function usePlotReferenceData() {
 
     if (inventoryResult.status === 'fulfilled') {
       setProjects(extractProjects(inventoryResult.value));
+      setProjectCounts(extractProjectCounts(inventoryResult.value));
       setCategories(extractCategories(inventoryResult.value));
     } else if (!isCanceled(inventoryResult.reason)) {
       errors.push(
@@ -103,6 +124,9 @@ export function usePlotReferenceData() {
   return {
     totalPlots,
     availablePlots,
+    soldPlots,
+    reservedPlots,
+    projectCounts,
     projects,
     categories,
     loading,

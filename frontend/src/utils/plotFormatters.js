@@ -96,3 +96,41 @@ export function formatDateTime(dateInput) {
     minute: '2-digit',
   }).format(date);
 }
+
+/**
+ * Computes and formats price per marla from demandPrice and sizeMarla.
+ *
+ * @param {number|string|null|undefined} amount
+ * @param {number|string|null|undefined} sizeMarla
+ * @returns {string|null}
+ */
+export function formatPricePerMarla(amount, sizeMarla) {
+  const price = Number(amount);
+  const size = Number(sizeMarla);
+  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(size) || size <= 0) {
+    return null;
+  }
+  return `${formatPKRCompact(price / size)} / marla`;
+}
+
+/**
+ * Returns true if a plot is missing project, block, or demand price.
+ *
+ * @param {object|null|undefined} plot
+ * @returns {boolean}
+ */
+export function isPlotIncomplete(plot) {
+  if (!plot) return false;
+  const hasProject = Boolean(
+    plot.projectId &&
+      (typeof plot.projectId === 'string' || plot.projectId._id || plot.projectId.name)
+  );
+  const hasBlock = Boolean(plot.block && String(plot.block).trim() !== '');
+  const hasPrice =
+    plot.demandPrice !== null &&
+    plot.demandPrice !== undefined &&
+    plot.demandPrice !== '' &&
+    Number.isFinite(Number(plot.demandPrice)) &&
+    Number(plot.demandPrice) > 0;
+  return !hasProject || !hasBlock || !hasPrice;
+}
