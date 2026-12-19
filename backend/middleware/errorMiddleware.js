@@ -27,13 +27,16 @@ function notFound(req, res, next) {
  * Normalizes Mongoose, JSON parse, and ApiError exceptions without exposing internals.
  */
 function errorHandler(err, req, res, _next) {
-  let statusCode = err.statusCode || 500;
+  let statusCode = err.statusCode || err.status || 500;
   let message = err.message || 'Internal server error';
   let errors = err.errors;
 
   if (err.type === 'entity.parse.failed' && err instanceof SyntaxError) {
     statusCode = 400;
     message = 'Invalid JSON request body';
+  } else if (err.type === 'entity.too.large') {
+    statusCode = 413;
+    message = 'Request body is too large';
   } else if (err.name === 'CastError') {
     statusCode = 400;
     message = `Invalid value for ${err.path || 'identifier'}`;
