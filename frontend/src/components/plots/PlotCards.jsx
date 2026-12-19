@@ -1,0 +1,149 @@
+import React from 'react';
+import { ChevronRight } from 'lucide-react';
+import { StatusBadge } from '../common/StatusBadge';
+import { CategoryChips } from './CategoryChips';
+import { formatDate } from '../../utils/formatters';
+import {
+  formatMarla,
+  formatPriceCompact,
+  formatPriceExact,
+  formatRoadWidth,
+  getProjectName,
+} from '../../utils/plotFormatters';
+
+function CardField({ label, children }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+        {label}
+      </dt>
+      <dd className="mt-0.5 truncate text-xs font-medium text-slate-700">
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+export function PlotCards({ plots = [], onView }) {
+  return (
+    <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 lg:hidden">
+      {plots.map((plot) => {
+        const projectName = getProjectName(plot.projectId);
+        const price = formatPriceCompact(plot.demandPrice);
+        const soldPrice = formatPriceCompact(plot.soldPrice);
+        const blockLabel = plot.block || 'Unspecified block';
+
+        return (
+          <article
+            key={plot._id}
+            onClick={() => onView(plot)}
+            className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-card transition hover:border-slate-300"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                  Plot
+                </p>
+                <h3 className="truncate text-base font-semibold text-slate-900">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onView(plot);
+                    }}
+                    className="rounded text-left transition hover:text-indigo-700 hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    title="Open plot details"
+                  >
+                    {plot.plotNumber}
+                  </button>
+                </h3>
+              </div>
+              <StatusBadge status={plot.status} />
+            </div>
+
+            <p className="mt-1 truncate text-xs text-slate-500">
+              <span
+                className={projectName === 'Unspecified' ? 'text-slate-400' : ''}
+                title={projectName}
+              >
+                {projectName}
+              </span>
+              <span className="mx-1 text-slate-300">·</span>
+              {blockLabel}
+              {plot.sector && (
+                <>
+                  <span className="mx-1 text-slate-300">·</span>
+                  Sector {plot.sector}
+                </>
+              )}
+            </p>
+
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
+              <CardField label="Size">
+                {plot.sizeMarla === null || plot.sizeMarla === undefined ? (
+                  <span className="text-slate-400">Unspecified</span>
+                ) : (
+                  formatMarla(plot.sizeMarla)
+                )}
+              </CardField>
+              <CardField label="Demand Price">
+                {price ? (
+                  <span
+                    className="font-semibold text-slate-900 tabular-nums"
+                    title={formatPriceExact(plot.demandPrice)}
+                  >
+                    {price}
+                  </span>
+                ) : (
+                  <span className="text-slate-400">Unspecified</span>
+                )}
+                {plot.status === 'Sold' && soldPrice && (
+                  <span className="mt-0.5 block text-[10px] font-normal text-slate-400 tabular-nums">
+                    Sold: {soldPrice}
+                  </span>
+                )}
+              </CardField>
+              <CardField label="Area Type">
+                {plot.areaType || (
+                  <span className="text-slate-400">Unspecified</span>
+                )}
+              </CardField>
+              <CardField label="Road Width">
+                {plot.roadWidth === null || plot.roadWidth === undefined ? (
+                  <span className="text-slate-400">Unspecified</span>
+                ) : (
+                  formatRoadWidth(plot.roadWidth)
+                )}
+              </CardField>
+            </dl>
+
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                Features
+              </span>
+              <CategoryChips categories={plot.categories} max={4} />
+            </div>
+
+            <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+              <span className="text-[11px] text-slate-400">
+                Added {formatDate(plot.createdAt)}
+              </span>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onView(plot);
+                }}
+                className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                aria-label={`View details for plot ${plot.plotNumber}`}
+              >
+                View details
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
